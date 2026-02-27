@@ -1,0 +1,39 @@
+# Core Framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# Database
+sqlalchemy[asyncio]==2.0.36
+aiosqlite==0.20.0
+asyncpg==0.30.0
+alembic==1.14.1
+
+# Auth
+python-jose[cryptography]==3.3.0
+bcrypt==4.2.1
+
+# Validation & Config
+pydantic[email]==2.10.4
+pydantic-settings==2.7.1
+
+# Rate Limiting
+slowapi==0.1.9
+redis>=5.0.0
+
+# Logging
+structlog==24.4.0
+
+# HTTP Client
+httpx==0.28.1
+
+# File Parsing
+python-docx==1.1.2
+PyPDF2==3.0.1
+openpyxl==3.1.5
+
+# File Type Detection (use python-magic on Linux)
+python-magic-bin==0.4.14
+
+# Process Manager (production)
+gunicorn==23.0.0

@@ -1,0 +1,106 @@
+# docker-compose.prod.yml — Production
+# Runs the API with gunicorn + uvicorn workers, PostgreSQL, and Redis.
+#
+# Usage:
+#   cp .env.docker.example .env.docker
+#   # edit .env.docker — set SECRET_KEY, POSTGRES_PASSWORD, ALLOWED_ORIGINS, etc.
+#   docker compose -f docker-compose.prod.yml --env-file .env.docker up -d --build
+
+services:
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: dms_db
+    restart: always
+    environment:
+      POSTGRES_DB: dms
+      POSTGRES_USER: dms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - dms_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dms -d dms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - dms_internal
+
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: dms_redis
+    restart: always
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - dms_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - dms_internal
+
+  # ── API ──────────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production           # uses the 'production' stage
+    image: dms-api:prod
+    container_name: dms_api
+    restart: always
+    env_file: .env.docker
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # Persist uploaded files outside the container filesystem
+      - dms_uploads:/app/uploads
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://dms:${POSTGRES_PASSWORD}@db:5432/dms
+      SECRET_KEY: ${SECRET_KEY}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+      ALLOWED_EXTENSIONS: ${ALLOWED_EXTENSIONS:-pdf,docx,xlsx}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      RATE_LIMIT_STORAGE_URI: redis://redis:6379/0
+      CACHE_URI: redis://redis:6379/1
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: json
+      WORKERS: ${WORKERS:-4}
+      # Set SEED_DB=true only on the very first deploy to populate roles/admin user
+      SEED_DB: ${SEED_DB:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/api/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - dms_internal
+      - dms_external
+
+networks:
+  dms_internal:
+    # db and redis are NOT exposed externally
+    internal: true
+  dms_external:
+    # api is reachable from the host / reverse proxy
+
+volumes:
+  dms_pg_data:
+  dms_redis_data:
+  dms_uploads:

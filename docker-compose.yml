@@ -1,0 +1,47 @@
+# docker-compose.yml — Development
+# Runs the API with hot-reload against a local SQLite database.
+#
+# Usage:
+#   cp .env.docker.example .env.docker
+#   # edit .env.docker and set SECRET_KEY
+#   docker compose --env-file .env.docker up --build
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development          # uses the 'development' stage
+    image: dms-api:dev
+    container_name: dms_api_dev
+    env_file: .env.docker
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount source for hot-reload
+      - ./backend:/app
+      # Persist SQLite database and uploaded files outside the container
+      - dms_dev_db:/app/data
+      - dms_dev_uploads:/app/uploads
+    # All secrets/settings come from env_file above.
+    # Only hardcode values that must differ from .env.docker defaults
+    # or that are specific to the dev container layout.
+    environment:
+      ENVIRONMENT: development
+      DEBUG: "true"
+      DATABASE_URL: sqlite+aiosqlite:///./data/dms.db
+      UPLOAD_DIR: /app/uploads
+      RATE_LIMIT_STORAGE_URI: memory://
+      LOG_LEVEL: DEBUG
+      LOG_FORMAT: console
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/api/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  dms_dev_db:
+  dms_dev_uploads:
